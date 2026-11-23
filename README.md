@@ -60,6 +60,3 @@ find release-debs -name "*.deb"
 
 This project is licensed under the GPL-3.0 License - see LICENSE file for details.
 
----
-
-Made with ❤️ by LQTG
