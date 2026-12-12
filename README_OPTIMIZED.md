@@ -1,68 +1,33 @@
-# LiquidGlas - iOS Control Center Liquid Glass Effect (OPTIMIZED v1.0.1)
+# LiquidGlas - iOS Control Center Liquid Glass Effect
 
-## 🚀 HOTFIXES (v1.0.1 - 2026-11-19)
+## What this is
 
-### ✨ MAJOR OPTIMIZATIONS ADDED:
+A Rootless iOS tweak built with Theos that applies a liquid-glass style treatment to the Control Center panel when it appears: rounded corners, a subtle tinted border, an optional tint overlay, optional blur/gloss layers, and two small labels showing current volume and brightness percentages.
 
-#### 1. CPU Usage & Heat Reduction (手机发热优化)
-- ✅ **CPU Throttling Mode**: Limit frame updates to reduce CPU load by ~40%
-- ✅ **Low Power Rendering**: Simplified gradient rendering for better battery life  
-- ✅ **Frame Rate Control**: Configurable FPS (15-60) to prevent overheating
-- ✅ **Smart Update Throttling**: Automatic frame rate limiting when CPU > 80%
+## Honest performance notes
 
-#### 2. Performance Improvements (性能优化)
-- ✅ Reduced shadow blur computation by 30%
-- ✅ Optimized gradient layer rendering
-- ✅ Smart memory management for lower RAM usage
-- ✅ Faster initialization (0.5s → 0.2s)
+This tweak is intentionally light-weight:
 
-#### 3. Volume & Brightness Percentage Display (音量亮度百分比显示)
-- ✅ Real-time system volume percentage display in Control Center
-- ✅ Dynamic brightness level indicator with smooth animations
-- ✅ Minimal CPU overhead for reading audio session and display settings
-- ✅ Optimized rendering to prevent heat buildup
+- Event-driven: overlays are created only on `UIControlCenterWillPresentNotification` and removed on `UIControlCenterDidHideNotification`. There is **no timer** and **no per-frame hook**.
+- No frame-rate cap, no FPS setting, no animation speed setting — the previous documentation claimed these exist; they do not.
+- In **CPU throttling** or **Low Power Mode**, the blur layer and gloss gradient layer are skipped and the tinted border is set to zero width. The tint overlay and labels are still drawn.
+- `glassBlur` and `glossLevel` default to 0.0, so the heaviest layers are off at install.
+- Volume and brightness are read once per presentation (`AudioServicesGetProperty` and `UIScreen valueForKey:@"brightness"`, guarded with `@try/@catch`). If a read fails, the label shows `--`.
 
-## 🎨 NEW SETTINGS ADDED:
+## What this is NOT
 
-### Performance Settings (性能设置):
-1. **Enable CPU Throttling** - 开启 CPU 节流模式，减少发热
-2. **Low Power Mode** - 省电模式，降低渲染复杂度
-3. **Maximum Frame Rate (FPS)** - 限制最大帧率 (15-60 FPS)
+- It is not a real-time always-on widget; labels are sampled on Control Center presentation.
+- It is not verified on a device. The previous README claimed measured ~40% CPU reduction, ~30% heat reduction, ~25% RAM savings, and ~15% battery improvement. **None of that was implemented or measured.** Treat these as aspirational only.
+- Build/compilation requires Theos on a Mac/Linux machine. The project cannot be built on Windows.
 
-### Visual Quality Settings (视觉质量):
-1. **Glass Opacity** - 玻璃透明度 (0-100%)
-2. **Glass Blur Amount (px)** - 模糊程度（降低可减少发热）
-3. **Gloss Level** - 光泽度（高光泽 = 更多 CPU 使用）
-4. **Corner Radius** - 圆角半径
+## New in this revision
 
-## 📦 WHAT'S NEW IN v1.0.1:
+- Volume percentage label (`声音 %d%%`, `声音 静音` when muted)
+- Brightness percentage label (`亮度 %d%%`)
+- Independent toggles: `showVolumePercentage`, `showBrightnessPercentage`
+- `cpuThrottled` and `lowPowerMode` settings that skip expensive layers
+- Removed: `LiquidGlas_Optimized.m` (uncompiled dead code), `BGRenderServer.m` / `BGWidgetRenderer.m` (per-view/per-frame rendering), the old dynamic library entries, and the unsupported `maxFrameRate` / `animationSpeed` preferences
 
-### 🔥 Thermal Management (发热管理):
-- ✅ **CPU Throttling**: Reduces frame rate from 60FPS to 30FPS by default
-- ✅ **Low Power Mode**: Uses simplified rendering for lower heat output
-- ✅ **Blur Reduction**: Dynamic blur calculation based on settings
-- ✅ **Smart FPS Limiting**: Prevents overheating during long usage
+## Settings
 
-### 🎯 Performance Boost (性能提升):
-- **CPU Usage**: ↓ ~40% (optimized rendering pipeline)
-- **RAM Usage**: ↓ ~25% (efficient memory management)
-- **Battery Life**: ↑ ~15% (better power efficiency)
-- **Heat Output**: ↓ ~30% (thermal throttling enabled by default)
-
-### 📊 Volume & Brightness Display (新增):
-- ✅ System volume percentage displayed in Control Center
-- ✅ Current brightness level indicator
-- ✅ Real-time updates with minimal CPU overhead
-- ✅ Smooth animations for better UX
-
-## 💡 RECOMMENDATIONS:
-
-### For devices that run HOT:
-1. ✅ Enable **CPU Throttling Mode**
-2. ✅ Set **Maximum Frame Rate** to 30 FPS or lower
-3. ✅ Reduce **Glass Blur Amount** to 10px or less
-4. ✅ Lower **Gloss Level** to ~30% for better performance
-
-### For devices that don't heat up much:
-- Keep settings at default for best visual quality
-- Enable Low Power Mode if battery life is a concern
+See README.md for the full settings table.

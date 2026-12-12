@@ -28,6 +28,34 @@
       "description": "Turn on the liquid glass effect for Control Center"
     },
     {
+      "key": "cpuThrottled",
+      "type": "boolean",
+      "title": "CPU Throttling",
+      "description": "Skip blur/gloss layers and tint border to reduce heat and power usage",
+      "default": true
+    },
+    {
+      "key": "lowPowerMode",
+      "type": "boolean",
+      "title": "Low Power Mode",
+      "description": "Skip blur/gloss layers and tint border to save battery",
+      "default": false
+    },
+    {
+      "key": "showVolumePercentage",
+      "type": "boolean",
+      "title": "Volume Percentage",
+      "description": "Show volume percentage in the control center",
+      "default": true
+    },
+    {
+      "key": "showBrightnessPercentage",
+      "type": "boolean",
+      "title": "Brightness Percentage",
+      "description": "Show brightness percentage in the control center",
+      "default": true
+    },
+    {
       "key": "glassOpacity",
       "type": "float",
       "title": "Glass Opacity",
@@ -43,7 +71,7 @@
       "description": "Blur intensity of the background",
       "min": 0,
       "max": 50,
-      "default": 15.0
+      "default": 0.0
     },
     {
       "key": "glossLevel",
@@ -52,7 +80,7 @@
       "description": "Reflection intensity on the glass surface",
       "min": 0,
       "max": 100,
-      "default": 50
+      "default": 0.0
     },
     {
       "key": "cornerRadius",

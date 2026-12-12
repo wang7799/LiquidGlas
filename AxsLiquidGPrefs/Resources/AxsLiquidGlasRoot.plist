@@ -6,7 +6,7 @@
     <dict>
         <key>Cells</key>
         <array>
-            <!-- ========== 主功能设置 ========== -->
+            <!-- 主功能 -->
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
@@ -19,23 +19,23 @@
                 <key>CellClass</key>
                 <string>BSSettingsBooleanCell</string>
             </dict>
-            
-            <!-- ========== 性能优化设置 (CPU & 发热优化) ========== -->
+
+            <!-- 性能模式 -->
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Enable CPU Throttling</string>
+                <string>CPU Throttling</string>
                 <key>SettingsKey</key>
                 <string>cpuThrottled</string>
                 <key>DefaultValue</key>
                 <integer>1</integer>
                 <key>Description</key>
-                <string>Reduce CPU usage by limiting frame updates (recommended for heating issues)</string>
+                <string>Skip blur/gloss overlay layers and the tint border to reduce heat and power usage</string>
                 <key>CellClass</key>
                 <string>BSSettingsBooleanCell</string>
             </dict>
-            
+
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
@@ -46,42 +46,52 @@
                 <key>DefaultValue</key>
                 <integer>0</integer>
                 <key>Description</key>
-                <string>Reduce rendering complexity to save battery and reduce heat</string>
+                <string>Skip blur/gloss overlay layers and the tint border to save battery</string>
                 <key>CellClass</key>
                 <string>BSSettingsBooleanCell</string>
             </dict>
-            
+
+            <!-- 百分比显示 -->
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Maximum Frame Rate (FPS)</string>
+                <string>Volume Percentage</string>
                 <key>SettingsKey</key>
-                <string>maxFrameRate</string>
+                <string>showVolumePercentage</string>
                 <key>DefaultValue</key>
-                <real>30.0</real>
+                <integer>1</integer>
                 <key>Description</key>
-                <string>Limits render updates to prevent overheating (15-60 FPS)</string>
-                <key>MinValue</key>
-                <integer>15</integer>
-                <key>MaxValue</key>
-                <integer>60</integer>
-                <key>Step</key>
-                <real>5.0</real>
+                <string>Show volume percentage in the control center</string>
                 <key>CellClass</key>
-                <string>BSSettingsSliderCell</string>
+                <string>BSSettingsBooleanCell</string>
             </dict>
-            
-            <!-- ========== 视觉质量设置 ========== -->
+
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Glass Opacity</string>
+                <string>Brightness Percentage</string>
+                <key>SettingsKey</key>
+                <string>showBrightnessPercentage</string>
+                <key>DefaultValue</key>
+                <integer>1</integer>
+                <key>Description</key>
+                <string>Show brightness percentage in the control center</string>
+                <key>CellClass</key>
+                <string>BSSettingsBooleanCell</string>
+            </dict>
+
+            <!-- 视觉质量 -->
+            <dict>
+                <key>Type</key>
+                <string>BSSettingsCell</string>
+                <key>Title</key>
+                <string>Glass Opacity (%)</string>
                 <key>SettingsKey</key>
                 <string>glassOpacity</string>
                 <key>DefaultValue</key>
-                <real>0.85</real>
+                <real>85.0</real>
                 <key>MinValue</key>
                 <integer>0</integer>
                 <key>MaxValue</key>
@@ -91,67 +101,7 @@
                 <key>CellClass</key>
                 <string>BSSettingsSliderCell</string>
             </dict>
-            
-            <dict>
-                <key>Type</key>
-                <string>BSSettingsCell</string>
-                <key>Title</key>
-                <string>Glass Blur Amount (px)</string>
-                <key>SettingsKey</key>
-                <string>glassBlur</string>
-                <key>DefaultValue</key>
-                <real>15.0</real>
-                <key>Description</key>
-                <string>Reduce this value to lower CPU usage and heat (lower = faster)</string>
-                <key>MinValue</key>
-                <integer>0</integer>
-                <key>MaxValue</key>
-                <integer>50</integer>
-                <key>Step</key>
-                <real>0.5</real>
-                <key>CellClass</key>
-                <string>BSSettingsSliderCell</string>
-            </dict>
-            
-            <dict>
-                <key>Type</key>
-                <string>BSSettingsCell</string>
-                <key>Title</key>
-                <string>Gloss Level</string>
-                <key>SettingsKey</key>
-                <string>glossLevel</string>
-                <key>DefaultValue</key>
-                <real>0.5</real>
-                <key>Description</key>
-                <string>Reduce gloss for better performance (high = more CPU)</string>
-                <key>MinValue</key>
-                <integer>0</integer>
-                <key>MaxValue</key>
-                <integer>100</integer>
-                <key>Step</key>
-                <real>0.01</real>
-                <key>CellClass</key>
-                <string>BSSettingsSliderCell</string>
-            </dict>
-            
-            <dict>
-                <key>Type</key>
-                <string>BSSettingsCell</string>
-                <key>Title</key>
-                <string>Corner Radius</string>
-                <key>SettingsKey</key>
-                <string>cornerRadius</string>
-                <key>DefaultValue</key>
-                <real>25.0</real>
-                <key>MinValue</key>
-                <integer>0</integer>
-                <key>MaxValue</key>
-                <integer>100</integer>
-                <key>Step</key>
-                <real>1</real>
-                <key>CellClass</key>
-                <string>BSSettingsSliderCell</string>
-            </dict>
+
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
@@ -160,7 +110,9 @@
                 <key>SettingsKey</key>
                 <string>glassBlur</string>
                 <key>DefaultValue</key>
-                <real>15.0</real>
+                <real>0.0</real>
+                <key>Description</key>
+                <string>System blur overlay (skipped in CPU throttle / low power mode)</string>
                 <key>MinValue</key>
                 <integer>0</integer>
                 <key>MaxValue</key>
@@ -170,24 +122,28 @@
                 <key>CellClass</key>
                 <string>BSSettingsSliderCell</string>
             </dict>
+
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Gloss Level</string>
+                <string>Gloss Level (%)</string>
                 <key>SettingsKey</key>
                 <string>glossLevel</string>
                 <key>DefaultValue</key>
-                <real>0.5</real>
+                <real>0.0</real>
+                <key>Description</key>
+                <string>Gloss overlay (skipped in CPU throttle / low power mode)</string>
                 <key>MinValue</key>
                 <integer>0</integer>
                 <key>MaxValue</key>
                 <integer>100</integer>
                 <key>Step</key>
-                <real>0.01</real>
+                <real>1.0</real>
                 <key>CellClass</key>
                 <string>BSSettingsSliderCell</string>
             </dict>
+
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
@@ -206,35 +162,20 @@
                 <key>CellClass</key>
                 <string>BSSettingsSliderCell</string>
             </dict>
+
             <dict>
                 <key>Type</key>
                 <string>BSSettingsCell</string>
                 <key>Title</key>
-                <string>Color Tint</string>
+                <string>Color Tint (hex)</string>
                 <key>SettingsKey</key>
                 <string>colorTint</string>
                 <key>DefaultValue</key>
                 <string>#2563eb</string>
+                <key>Description</key>
+                <string>Hex color, e.g. #2563eb or 2563eb</string>
                 <key>CellClass</key>
                 <string>BSSettingsStringCell</string>
-            </dict>
-            <dict>
-                <key>Type</key>
-                <string>BSSettingsCell</string>
-                <key>Title</key>
-                <string>Animation Speed</string>
-                <key>SettingsKey</key>
-                <string>animationSpeed</string>
-                <key>DefaultValue</key>
-                <real>0.8</real>
-                <key>MinValue</key>
-                <integer>1</integer>
-                <key>MaxValue</key>
-                <integer>3</integer>
-                <key>Step</key>
-                <real>0.1</real>
-                <key>CellClass</key>
-                <string>BSSettingsSliderCell</string>
             </dict>
         </array>
     </dict>

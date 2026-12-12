@@ -10,10 +10,12 @@
         </array>
     </dict>
     <key>ExecutablePath</key>
-    <string>BGWidgetRenderer.dylib</string>
+    <string>LiquidGlas.dylib</string>
     <key>Name</key>
-    <string>BGWidgetRenderer</string>
+    <string>LiquidGlas</string>
     <key>Require</key>
     <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
 </dict>
 </plist>

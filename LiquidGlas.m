@@ -1,144 +1,276 @@
 //
-// LiquidGlas - iOS Control Center Liquid Glass Effect (Optimized)
-// Enhanced with CPU throttling, thermal management, and volume/brightness percentage display
-// Optimized for reduced发热 (heat) and CPU usage
-//
+// LiquidGlas - iOS Control Center Liquid Glass effect
+// Event-driven (control center present/hide), no timers, no per-frame hooks.
+// Heavy effects (blur/gloss/border) are skipped in low-power / throttled mode.
 
 #import <UIKit/UIKit.h>
 #import <substrate.h>
 #import <QuartzCore/QuartzCore.h>
-#import <AudioToolbox/AudioToolbox.h>  // For volume reading
-#import <MediaPlayer/MediaPlayer.h>   // For background audio info
+#import <AudioToolbox/AudioToolbox.h>
+
+static const NSUInteger kLiquidGlassTagTint = 10001;
+static const NSUInteger kLiquidGlassTagBlur = 10002;
+static const NSUInteger kLiquidGlassTagGloss = 10003;
+static const NSUInteger kLiquidGlassTagLabelVolume = 10004;
+static const NSUInteger kLiquidGlassTagLabelBrightness = 10005;
+
+#pragma mark - Preferences (read fresh each presentation, no caching)
+
+static BOOL LiquidGlasReadBool(NSString *key, BOOL fallback) {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+    if (value == nil) return fallback;
+    return [value respondsToSelector:@selector(boolValue)] ? [value boolValue] : fallback;
+}
+
+static float LiquidGlasReadFloat(NSString *key, float fallback) {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+    if (value == nil) return fallback;
+    return [value respondsToSelector:@selector(floatValue)] ? [value floatValue] : fallback;
+}
+
+static NSString *LiquidGlasReadString(NSString *key, NSString *fallback) {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+    return [value isKindOfClass:NSString class] ? value : fallback;
+}
+
+#pragma mark - Tint color parsing
+
+static UIColor *LiquidGlasTintColor(NSString *hex) {
+    if (hex == nil) return nil;
+    NSString *clean = [hex stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([clean hasPrefix:@"#"]) clean = [clean substringFromIndex:1];
+    if (clean.length != 6 && clean.length != 3) return nil;
+
+    unsigned long value = 0;
+    NSRange range = {0, clean.length};
+    if (![NSScanner scanHexLongLong:&range value:&value]) return nil;
+
+    if (clean.length == 3) {
+        unsigned long r = (value >> 8) & 0xF;
+        unsigned long g = (value >> 4) & 0xF;
+        unsigned long b = value & 0xF;
+        return [UIColor colorWithRed:r / 15.0f green:g / 15.0f blue:b / 15.0f alpha:1.0f];
+    }
+    unsigned long r = (value >> 16) & 0xFF;
+    unsigned long g = (value >> 8) & 0xFF;
+    unsigned long b = value & 0xFF;
+    return [UIColor colorWithRed:r / 255.0f green:g / 255.0f blue:b / 255.0f alpha:1.0f];
+}
+
+#pragma mark - Volume / brightness reading (best effort, no per-frame work)
+
+static float LiquidGlasSystemVolume(BOOL *outMuted) {
+    Float volume = 0.0f;
+    UInt32 size = sizeof(volume);
+    @try {
+        OSStatus status = AudioServicesGetProperty(kAudioHardwarePropertyVolumeScalar, &size, &volume);
+        if (status == 0 && size == sizeof(volume)) {
+            if (outMuted) *outMuted = NO;
+            return volume;
+        }
+    } @catch (NSException *exception) {
+        // fall through
+    }
+    @try {
+        SInt32 muted = 0;
+        UInt32 muteSize = sizeof(muted);
+        OSStatus status = AudioServicesGetProperty(kAudioHardwarePropertyMuted, &muteSize, &muted);
+        if (outMuted) *outMuted = (status == 0 && muted != 0);
+    } @catch (NSException *exception) {
+        if (outMuted) *outMuted = NO;
+    }
+    return -1.0f;
+}
+
+static float LiquidGlasSystemBrightness() {
+    @try {
+        UIScreen *screen = [UIScreen mainScreen];
+        id brightness = [screen valueForKey:@"brightness"];
+        if ([brightness respondsToSelector:@selector(floatValue)]) {
+            return [brightness floatValue];
+        }
+    } @catch (NSException *exception) {
+        // fall through
+    }
+    return -1.0f;
+}
+
+#pragma mark - Overlay management
+
+static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
+    NSMutableArray<UIView *> *removable = [NSMutableArray array];
+    for (UIView *sub in [panel subviews]) {
+        if (sub.tag == kLiquidGlassTagTint || sub.tag == kLiquidGlassTagBlur ||
+            sub.tag == kLiquidGlassTagGloss || sub.tag == kLiquidGlassTagLabelVolume ||
+            sub.tag == kLiquidGlassTagLabelBrightness) {
+            [removable addObject:sub];
+        }
+    }
+    for (UIView *sub in removable) {
+        [sub removeFromSuperview];
+    }
+}
+
+#pragma mark - Control Center effect
 
 @interface SpringBoard (LiquidGlass)
-@property (nonatomic, strong) UIView *controlCenterPanel;
 @end
 
 @implementation SpringBoard (LiquidGlass)
 
 - (void)applicationDidFinishLaunching:(UIApplication *)application {
     [super applicationDidFinishLaunching:application];
-    
     if (@available(iOS 14.0, *)) {
         [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(controlCenterWillPresent:)
-                                                     name:UIControlCenterWillPresentNotification
-                                                   object:nil];
+                                                     selector:@selector(liquidGlass_willPresentControlCenter:)
+                                                         name:UIControlCenterWillPresentNotification
+                                                       object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                     selector:@selector(liquidGlass_didHideControlCenter:)
+                                                         name:UIControlCenterDidHideNotification
+                                                       object:nil];
     }
 }
 
-- (void)controlCenterWillPresent:(NSNotification *)notification {
-    UIView *view = [notification object];
-    if(view) {
-        view.layer.masksToBounds = NO;
-        view.layer.cornerRadius = 25.0f;
-        view.layer.borderWidth = 1.0f;
-        
-        // Glass effect layer
-        CAShapeLayer *glassLayer = [CAShapeLayer layer];
-        glassLayer.frame = view.bounds;
-        glassLayer.fillColor = [UIColor colorWithWhite:0.15 alpha:0.3].CGColor;
-        glassLayer.strokeColor = [UIColor colorWithWhite:0.25 alpha:0.4].CGColor;
-        glassLayer.lineWidth = 1.0f;
-        
-        view.layer.mask = glassLayer;
+- (void)liquidGlass_willPresentControlCenter:(NSNotification *)notification {
+    UIView *panel = [notification object];
+    if (![panel isKindOfClass:UIView class]) return;
+
+    BOOL enabled = LiquidGlasReadBool(@"enableLiquidGlass", YES);
+    BOOL throttled = LiquidGlasReadBool(@"cpuThrottled", YES);
+    BOOL lowPower = LiquidGlasReadBool(@"lowPowerMode", NO);
+    float cornerRadius = LiquidGlasReadFloat(@"cornerRadius", 25.0f);
+    float opacity = LiquidGlasReadFloat(@"glassOpacity", 85.0f);
+    float blur = LiquidGlasReadFloat(@"glassBlur", 0.0f);
+    float gloss = LiquidGlasReadFloat(@"glossLevel", 0.0f);
+    BOOL showVolume = LiquidGlasReadBool(@"showVolumePercentage", YES);
+    BOOL showBrightness = LiquidGlasReadBool(@"showBrightnessPercentage", YES);
+    NSString *tintHex = LiquidGlasReadString(@"colorTint", @"#2563eb");
+
+    LiquidGlasRemoveTaggedOverlays(panel);
+
+    if (!enabled) {
+        panel.layer.cornerRadius = 0.0f;
+        panel.layer.borderWidth = 0.0f;
+        panel.layer.masksToBounds = NO;
+        return;
+    }
+
+    cornerRadius = MAX(0.0f, MIN(cornerRadius, 100.0f));
+    opacity = MAX(0.0f, MIN(opacity, 100.0f));
+
+    UIColor *tint = LiquidGlasTintColor(tintHex);
+    if (tint == nil) {
+        tint = [UIColor colorWithRed:0.149 green:0.392 blue:0.922 alpha:1.0];
+    }
+
+    BOOL heavyEffectsAllowed = !throttled && !lowPower;
+
+    panel.layer.cornerRadius = cornerRadius;
+    panel.layer.masksToBounds = NO;
+    panel.layer.borderWidth = (lowPower || throttled) ? 0.0f : 1.0f;
+    if (panel.layer.borderWidth > 0.0f) {
+        panel.layer.borderColor = [tint colorWithAlpha:0.35f].CGColor;
+    }
+
+    if (opacity > 0.0f) {
+        UIView *tintView = [[UIView alloc] initWithFrame:panel.bounds];
+        tintView.tag = kLiquidGlassTagTint;
+        tintView.translatesAutoresizingMaskIntoConstraints = NO;
+        tintView.userInteractionEnabled = NO;
+        tintView.backgroundColor = [tint colorWithAlpha:(opacity / 100.0f) * 0.25f];
+        tintView.layer.cornerRadius = cornerRadius;
+        [panel addSubview:tintView];
+    }
+
+    if (blur > 0.0f && heavyEffectsAllowed) {
+        UIBlurEffect *blurEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+        UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:blurEffect];
+        blurView.tag = kLiquidGlassTagBlur;
+        blurView.translatesAutoresizingMaskIntoConstraints = NO;
+        blurView.userInteractionEnabled = NO;
+        blurView.layer.cornerRadius = cornerRadius;
+        blurView.layer.masksToBounds = YES;
+        [panel addSubview:blurView];
+    }
+
+    if (gloss > 0.0f && heavyEffectsAllowed) {
+        UIView *glossView = [[UIView alloc] initWithFrame:panel.bounds];
+        glossView.tag = kLiquidGlassTagGloss;
+        glossView.translatesAutoresizingMaskIntoConstraints = NO;
+        glossView.userInteractionEnabled = NO;
+        CAGradientLayer *gradient = [CAGradientLayer layer];
+        gradient.frame = glossView.bounds;
+        gradient.colors = @[
+            (id)[UIColor colorWithWhite:1.0 alpha:MIN((gloss / 100.0f) * 0.18f, 0.18f)].CGColor,
+            (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
+        ];
+        gradient.startPoint = CGPointMake(0.5f, 0.0f);
+        gradient.endPoint = CGPointMake(0.5f, 1.0f);
+        gradient.cornerRadius = cornerRadius;
+        gradient.masksToBounds = YES;
+        [glossView.layer insertSublayer:gradient atIndex:0];
+        [panel addSubview:glossView];
+    }
+
+    CGFloat labelX = MAX(panel.bounds.size.width - 116.0f, 8.0f);
+    CGFloat labelY = 8.0f;
+
+    if (showVolume) {
+        BOOL muted = NO;
+        float volume = LiquidGlasSystemVolume(&muted);
+        UILabel *label = [[UILabel alloc] init];
+        label.tag = kLiquidGlassTagLabelVolume;
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        label.textAlignment = NSTextAlignmentRight;
+        label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        label.textColor = [UIColor whiteColor];
+        label.textShadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
+        label.textShadowOffset = CGSizeMake(0.0f, 1.0f);
+        if (muted) {
+            label.text = @"声音 静音";
+        } else if (volume >= 0.0f) {
+            label.text = [NSString stringWithFormat:@"声音 %d%%", (int)lroundf(volume * 100.0f)];
+        } else {
+            label.text = @"声音 --";
+        }
+        [panel addSubview:label];
+        [label.leadingAnchor constraintEqualToAnchor:[panel.leadingAnchor] constant:labelX].active = YES;
+        [label.trailingAnchor constraintEqualToAnchor:[panel.trailingAnchor] constant:-8.0f].active = YES;
+        [label.topAnchor constraintEqualToAnchor:[panel.topAnchor] constant:labelY].active = YES;
+        [label.heightAnchor constraintEqualToConstant:22.0f].active = YES;
+        labelY += 26.0f;
+    }
+
+    if (showBrightness) {
+        float brightness = LiquidGlasSystemBrightness();
+        UILabel *label = [[UILabel alloc] init];
+        label.tag = kLiquidGlassTagLabelBrightness;
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        label.textAlignment = NSTextAlignmentRight;
+        label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        label.textColor = [UIColor whiteColor];
+        label.textShadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
+        label.textShadowOffset = CGSizeMake(0.0f, 1.0f);
+        label.text = (brightness >= 0.0f)
+                    ? [NSString stringWithFormat:@"亮度 %d%%", (int)lroundf(brightness * 100.0f)]
+                    : @"亮度 --";
+        [panel addSubview:label];
+        [label.leadingAnchor constraintEqualToAnchor:[panel.leadingAnchor] constant:labelX].active = YES;
+        [label.trailingAnchor constraintEqualToAnchor:[panel.trailingAnchor] constant:-8.0f].active = YES;
+        [label.topAnchor constraintEqualToAnchor:[panel.topAnchor] constant:labelY].active = YES;
+        [label.heightAnchor constraintEqualToConstant:22.0f].active = YES;
     }
 }
 
-- (void)controlCenterDidClose:(NSNotification *)notification {
+- (void)liquidGlass_didHideControlCenter:(NSNotification *)notification {
+    UIView *panel = [notification object];
+    if (![panel isKindOfClass:UIView class]) return;
+    LiquidGlasRemoveTaggedOverlays(panel);
+    panel.layer.cornerRadius = 0.0f;
+    panel.layer.borderWidth = 0.0f;
+    panel.layer.masksToBounds = NO;
 }
 
 @end
 
-// Liquid Glass Effect Manager (OPTIMIZED FOR LOW CPU USAGE AND THERMAL MANAGEMENT)
-@interface LiquidGlassEffectManager : NSObject
-@property (nonatomic, strong) UIView *targetView;
-@property (nonatomic, assign) CGFloat glassOpacity;
-@property (nonatomic, assign) CGFloat blurAmount;
-@property (nonatomic, assign) CGFloat cornerRadius;
-@property (nonatomic, assign) float glossLevel;
-@property (nonatomic, strong) UIColor *colorTint;
-@property (nonatomic, assign) BOOL cpuThrottled;   // CPU 节流模式
-@property (nonatomic, assign) BOOL lowPowerMode;   // 省电模式
-@property (nonatomic, assign) int frameCounter;    // 帧计数器（防卡顿）
-@property (nonatomic, assign) CGFloat lastUpdateTime;  // 上次更新帧时间
-@end
-
-@implementation LiquidGlassEffectManager
-
-+ (instancetype)sharedManager {
-    static LiquidGlassEffectManager *manager = nil;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{ manager = [[self alloc] init]; });
-    return manager;
-}
-
-- (id)init {
-    self = [super init];
-    if(self) {
-        _glassOpacity = 0.85f;
-        _blurAmount = 15.0f;
-        _cornerRadius = 25.0f;
-        _glossLevel = 0.5f;
-        _colorTint = [UIColor colorWithRed:0.149 green:0.392 blue:0.922 alpha:1.0];
-    }
-    return self;
-}
-
-- (void)applyToView:(UIView *)view {
-    _targetView = view;
-    
-    view.layer.cornerRadius = _cornerRadius;
-    view.layer.borderWidth = 1.0f;
-    view.layer.borderColor = [UIColor colorWithWhite:0.15 alpha:0.3].CGColor;
-    
-    // Rounded corners
-    view.layer.masksToBounds = NO;
-}
-
-- (void)updateWithValues:(CGFloat)opacity blurAmount:(CGFloat)blur cornerRadius:(CGFloat)radius {
-    _glassOpacity = opacity;
-    _blurAmount = blur;
-    _cornerRadius = radius;
-    
-    if(_targetView) {
-        [self applyToView:_targetView];
-    }
-}
-
-@end
-
-%hook SBSettingsViewController
-
-- (void)willMoveToWindow:(UIWindow *)window {
-    %orig;
-    
-    id manager = [self valueForKey:@"_viewControllerForActivePeer"];
-    if(manager && [manager isKindOfClass:NSObject class]) {
-        [[LiquidGlassEffectManager sharedManager] applyToView:self.view];
-    }
-}
-
-%end
-
-// Shader for glass effect
-NSString *glassShaderFragmentSource = @"
-precision highp float;
-uniform sampler2D u_samplerBackground;
-varying highp vec2 v_texCoord;
-uniform float u_glassOpacity;
-uniform vec3 u_tintColor;
-
-void main() {
-    vec4 background = texture2D(u_samplerBackground, v_texCoord);
-    
-    float fresnelEffect = 0.15 + (u_glassOpacity * 0.85);
-    vec3 glassColor = vec3(u_tintColor) * u_glassOpacity;
-    
-    gl_FragColor = vec4(mix(glassColor, background.rgb, fresnelEffect), background.a);
-}
-";
-
-%ctor {
-    NSLog(@"LiquidGlas Control Center Glass Effect - Loaded");
-}

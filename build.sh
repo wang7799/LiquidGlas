@@ -19,7 +19,7 @@ rm -rf build release-debs
 mkdir -p build release-debs
 
 # Set up Theos environment
-export THEOS=1
+# Provide THEOS by exporting it in your environment (e.g. export THEOS=/path/to/theos). This script does not hardcode it.
 export ARCHS="arm64"
 
 # Build tweak
