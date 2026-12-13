@@ -10,7 +10,7 @@ on:
 
 jobs:
   package:
-    runs-on: macos-latest
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +37,8 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           deb=$(find release-debs -name '*.deb' | head -1)
           notes="LiquidGlas ${tag} — iOS Control Center Liquid Glass effect (rootless, arm64).
-          Built by CI on macOS (Theos). See README.md for settings and install steps."
+          Built by CI on macOS (Theos). See README.md for settings and install steps.
+          构建于 GitHub Actions CI（未经真机/真实 iOS 环境验证）。"
           gh release create "$tag" "$deb" \
             --repo "$GITHUB_REPOSITORY" \
             --title "LiquidGlas ${tag}" \
