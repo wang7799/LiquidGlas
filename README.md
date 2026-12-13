@@ -63,6 +63,8 @@ find release-debs -name "*.deb"
 
 `build.sh` is a convenience wrapper; it does not set `THEOS` itself. There is no local compile check on Windows (Theos is not present), so builds must be verified on a Mac/Linux machine with Theos.
 
+> ⚠️ **Build & Verification** — releases are built by GitHub Actions CI (`make package` on macOS). They have **not** been verified on a real device or a real iOS environment.
+
 ## 🔧 Technical Details
 
 - Architecture: arm64 (iOS 14.0+)
