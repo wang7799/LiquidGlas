@@ -35,11 +35,11 @@ static NSString *LiquidGlasReadString(NSString *key, NSString *fallback) {
 
 #pragma mark - Tint color parsing
 
-static UIColor *LiquidGlasTintColor(NSString *hex) {
-    if (hex == nil) return nil;
+static BOOL LiquidGlasParseTint(NSString *hex, float *outR, float *outG, float *outB) {
+    if (hex == nil) return NO;
     NSString *clean = [hex stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if ([clean hasPrefix:@"#"]) clean = [clean substringFromIndex:1];
-    if (clean.length != 6 && clean.length != 3) return nil;
+    if (clean.length != 6 && clean.length != 3) return NO;
 
     unsigned long value = 0;
     for (NSUInteger i = 0; i < clean.length; i++) {
@@ -48,20 +48,20 @@ static UIColor *LiquidGlasTintColor(NSString *hex) {
         if (c >= '0' && c <= '9') digit = (unsigned)(c - '0');
         else if (c >= 'a' && c <= 'f') digit = (unsigned)(c - 'a') + 10u;
         else if (c >= 'A' && c <= 'F') digit = (unsigned)(c - 'A') + 10u;
-        else return nil;
+        else return NO;
         value = value * 16ul + (unsigned long)digit;
     }
 
     if (clean.length == 3) {
-        unsigned long r = (value >> 8) & 0xF;
-        unsigned long g = (value >> 4) & 0xF;
-        unsigned long b = value & 0xF;
-        return [UIColor colorWithRed:r / 15.0f green:g / 15.0f blue:b / 15.0f alpha:1.0f];
+        *outR = (float)((value >> 8) & 0xF) / 15.0f;
+        *outG = (float)((value >> 4) & 0xF) / 15.0f;
+        *outB = (float)(value & 0xF) / 15.0f;
+    } else {
+        *outR = (float)((value >> 16) & 0xFF) / 255.0f;
+        *outG = (float)((value >> 8) & 0xFF) / 255.0f;
+        *outB = (float)(value & 0xFF) / 255.0f;
     }
-    unsigned long r = (value >> 16) & 0xFF;
-    unsigned long g = (value >> 8) & 0xFF;
-    unsigned long b = value & 0xFF;
-    return [UIColor colorWithRed:r / 255.0f green:g / 255.0f blue:b / 255.0f alpha:1.0f];
+    return YES;
 }
 
 #pragma mark - Volume / brightness reading (best effort, no per-frame work)
@@ -119,12 +119,14 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
 @end
 
 @interface SpringBoard (LiquidGlass)
+- (void)applicationDidFinishLaunching:(UIApplication *)application;
+- (void)liquidGlass_willPresentControlCenter:(NSNotification *)notification;
+- (void)liquidGlass_didHideControlCenter:(NSNotification *)notification;
 @end
 
 @implementation SpringBoard (LiquidGlass)
 
 - (void)applicationDidFinishLaunching:(UIApplication *)application {
-    [super applicationDidFinishLaunching:application];
     if (@available(iOS 14.0, *)) {
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                      selector:@selector(liquidGlass_willPresentControlCenter:)
@@ -164,10 +166,8 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
     cornerRadius = MAX(0.0f, MIN(cornerRadius, 100.0f));
     opacity = MAX(0.0f, MIN(opacity, 100.0f));
 
-    UIColor *tint = LiquidGlasTintColor(tintHex);
-    if (tint == nil) {
-        tint = [UIColor colorWithRed:0.149 green:0.392 blue:0.922 alpha:1.0];
-    }
+    float tintR = 0.149f, tintG = 0.392f, tintB = 0.922f;
+    LiquidGlasParseTint(tintHex, &tintR, &tintG, &tintB);
 
     BOOL heavyEffectsAllowed = !throttled && !lowPower;
 
@@ -175,7 +175,7 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
     panel.layer.masksToBounds = NO;
     panel.layer.borderWidth = (lowPower || throttled) ? 0.0f : 1.0f;
     if (panel.layer.borderWidth > 0.0f) {
-        panel.layer.borderColor = [tint colorWithAlpha:0.35f].CGColor;
+        panel.layer.borderColor = [UIColor colorWithRed:tintR green:tintG blue:tintB alpha:0.35f].CGColor;
     }
 
     if (opacity > 0.0f) {
@@ -183,7 +183,7 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
         tintView.tag = kLiquidGlassTagTint;
         tintView.translatesAutoresizingMaskIntoConstraints = NO;
         tintView.userInteractionEnabled = NO;
-        tintView.backgroundColor = [tint colorWithAlpha:(opacity / 100.0f) * 0.25f];
+        tintView.backgroundColor = [UIColor colorWithRed:tintR green:tintG blue:tintB alpha:(opacity / 100.0f) * 0.25f];
         tintView.layer.cornerRadius = cornerRadius;
         [panel addSubview:tintView];
     }
@@ -229,18 +229,22 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
         label.textAlignment = NSTextAlignmentRight;
         label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
         label.textColor = [UIColor whiteColor];
-        label.textShadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
-        label.textShadowOffset = CGSizeMake(0.0f, 1.0f);
+        label.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
+        label.shadowOffset = CGSizeMake(0.0f, 1.0f);
         if (volume >= 0.0f) {
             label.text = [NSString stringWithFormat:@"声音 %d%%", (int)lroundf(volume * 100.0f)];
         } else {
             label.text = @"声音 --";
         }
         [panel addSubview:label];
-        [label.leadingAnchor constraintEqualToAnchor:[panel.leadingAnchor] constant:labelX].active = YES;
-        [label.trailingAnchor constraintEqualToAnchor:[panel.trailingAnchor] constant:-8.0f].active = YES;
-        [label.topAnchor constraintEqualToAnchor:[panel.topAnchor] constant:labelY].active = YES;
-        [label.heightAnchor constraintEqualToConstant:22.0f].active = YES;
+        NSLayoutConstraint *leadingConstraint = [label.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:labelX];
+        NSLayoutConstraint *trailingConstraint = [label.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-8.0f];
+        NSLayoutConstraint *topConstraint = [label.topAnchor constraintEqualToAnchor:panel.topAnchor constant:labelY];
+        NSLayoutConstraint *heightConstraint = [label.heightAnchor constraintEqualToConstant:22.0f];
+        leadingConstraint.active = YES;
+        trailingConstraint.active = YES;
+        topConstraint.active = YES;
+        heightConstraint.active = YES;
         labelY += 26.0f;
     }
 
@@ -252,16 +256,20 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
         label.textAlignment = NSTextAlignmentRight;
         label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
         label.textColor = [UIColor whiteColor];
-        label.textShadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
-        label.textShadowOffset = CGSizeMake(0.0f, 1.0f);
+        label.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
+        label.shadowOffset = CGSizeMake(0.0f, 1.0f);
         label.text = (brightness >= 0.0f)
                     ? [NSString stringWithFormat:@"亮度 %d%%", (int)lroundf(brightness * 100.0f)]
                     : @"亮度 --";
         [panel addSubview:label];
-        [label.leadingAnchor constraintEqualToAnchor:[panel.leadingAnchor] constant:labelX].active = YES;
-        [label.trailingAnchor constraintEqualToAnchor:[panel.trailingAnchor] constant:-8.0f].active = YES;
-        [label.topAnchor constraintEqualToAnchor:[panel.topAnchor] constant:labelY].active = YES;
-        [label.heightAnchor constraintEqualToConstant:22.0f].active = YES;
+        NSLayoutConstraint *leadingConstraint = [label.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:labelX];
+        NSLayoutConstraint *trailingConstraint = [label.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-8.0f];
+        NSLayoutConstraint *topConstraint = [label.topAnchor constraintEqualToAnchor:panel.topAnchor constant:labelY];
+        NSLayoutConstraint *heightConstraint = [label.heightAnchor constraintEqualToConstant:22.0f];
+        leadingConstraint.active = YES;
+        trailingConstraint.active = YES;
+        topConstraint.active = YES;
+        heightConstraint.active = YES;
     }
 }
 
