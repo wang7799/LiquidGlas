@@ -1,0 +1,41 @@
+name: Build & Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          git clone https://github.com/theos/theos.git $HOME/theos
+          find $HOME/theos -maxdepth 2 -name '*.mk' | head -5
+
+      - name: Build .deb
+        env:
+          THEOS: $HOME/theos
+          ARCHS: arm64
+        run: |
+          export THEOS=$HOME/theos
+          export ARCHS=arm64
+          make clean
+          make package
+          find release-debs -name '*.deb'
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          deb=$(find release-debs -name '*.deb' | head -1)
+          notes="LiquidGlas ${tag} — iOS Control Center Liquid Glass effect (rootless, arm64).
+          Built by CI on macOS (Theos). See README.md for settings and install steps."
+          gh release create "$tag" "$deb" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "LiquidGlas ${tag}" \
+            --notes "$notes"
