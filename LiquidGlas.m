@@ -6,7 +6,7 @@
 #import <UIKit/UIKit.h>
 #import <substrate.h>
 #import <QuartzCore/QuartzCore.h>
-#import <AudioToolbox/AudioToolbox.h>
+#import <AudioToolbox/AudioServices.h>
 
 static const NSUInteger kLiquidGlassTagTint = 10001;
 static const NSUInteger kLiquidGlassTagBlur = 10002;
@@ -30,7 +30,7 @@ static float LiquidGlasReadFloat(NSString *key, float fallback) {
 
 static NSString *LiquidGlasReadString(NSString *key, NSString *fallback) {
     id value = [[NSUserDefaults standardUserDefaults] objectForKey:key];
-    return [value isKindOfClass:NSString class] ? value : fallback;
+    return [value isKindOfClass:[NSString class]] ? value : fallback;
 }
 
 #pragma mark - Tint color parsing
@@ -42,8 +42,15 @@ static UIColor *LiquidGlasTintColor(NSString *hex) {
     if (clean.length != 6 && clean.length != 3) return nil;
 
     unsigned long value = 0;
-    NSRange range = {0, clean.length};
-    if (![NSScanner scanHexLongLong:&range value:&value]) return nil;
+    for (NSUInteger i = 0; i < clean.length; i++) {
+        unichar c = [clean characterAtIndex:i];
+        unsigned digit;
+        if (c >= '0' && c <= '9') digit = (unsigned)(c - '0');
+        else if (c >= 'a' && c <= 'f') digit = (unsigned)(c - 'a') + 10u;
+        else if (c >= 'A' && c <= 'F') digit = (unsigned)(c - 'A') + 10u;
+        else return nil;
+        value = value * 16ul + (unsigned long)digit;
+    }
 
     if (clean.length == 3) {
         unsigned long r = (value >> 8) & 0xF;
@@ -59,25 +66,20 @@ static UIColor *LiquidGlasTintColor(NSString *hex) {
 
 #pragma mark - Volume / brightness reading (best effort, no per-frame work)
 
-static float LiquidGlasSystemVolume(BOOL *outMuted) {
-    Float volume = 0.0f;
+static float LiquidGlasSystemVolume(void) {
+    // kAudioServicesPropertySystemSoundLevel is not declared by the iOS
+    // SDK; define it locally (four-character code 'ssvl'), as done by
+    // community iOS tweaks.
+    static const AudioServicesPropertyID kLiquidGlassSoundLevel = 'ssvl';
+    float volume = 0.0f;
     UInt32 size = sizeof(volume);
     @try {
-        OSStatus status = AudioServicesGetProperty(kAudioHardwarePropertyVolumeScalar, &size, &volume);
-        if (status == 0 && size == sizeof(volume)) {
-            if (outMuted) *outMuted = NO;
+        OSStatus status = AudioServicesGetProperty(kLiquidGlassSoundLevel, 0, NULL, &size, &volume);
+        if (status == 0 && size == sizeof(volume) && volume >= 0.0f && volume <= 1.0f) {
             return volume;
         }
     } @catch (NSException *exception) {
         // fall through
-    }
-    @try {
-        SInt32 muted = 0;
-        UInt32 muteSize = sizeof(muted);
-        OSStatus status = AudioServicesGetProperty(kAudioHardwarePropertyMuted, &muteSize, &muted);
-        if (outMuted) *outMuted = (status == 0 && muted != 0);
-    } @catch (NSException *exception) {
-        if (outMuted) *outMuted = NO;
     }
     return -1.0f;
 }
@@ -113,6 +115,9 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
 
 #pragma mark - Control Center effect
 
+@interface SpringBoard : UIApplication
+@end
+
 @interface SpringBoard (LiquidGlass)
 @end
 
@@ -123,18 +128,18 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
     if (@available(iOS 14.0, *)) {
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                      selector:@selector(liquidGlass_willPresentControlCenter:)
-                                                         name:UIControlCenterWillPresentNotification
+                                                         name:@"UIControlCenterWillPresentNotification"
                                                        object:nil];
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                      selector:@selector(liquidGlass_didHideControlCenter:)
-                                                         name:UIControlCenterDidHideNotification
+                                                         name:@"UIControlCenterDidHideNotification"
                                                        object:nil];
     }
 }
 
 - (void)liquidGlass_willPresentControlCenter:(NSNotification *)notification {
     UIView *panel = [notification object];
-    if (![panel isKindOfClass:UIView class]) return;
+    if (![panel isKindOfClass:[UIView class]]) return;
 
     BOOL enabled = LiquidGlasReadBool(@"enableLiquidGlass", YES);
     BOOL throttled = LiquidGlasReadBool(@"cpuThrottled", YES);
@@ -217,8 +222,7 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
     CGFloat labelY = 8.0f;
 
     if (showVolume) {
-        BOOL muted = NO;
-        float volume = LiquidGlasSystemVolume(&muted);
+        float volume = LiquidGlasSystemVolume();
         UILabel *label = [[UILabel alloc] init];
         label.tag = kLiquidGlassTagLabelVolume;
         label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -227,9 +231,7 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
         label.textColor = [UIColor whiteColor];
         label.textShadowColor = [UIColor colorWithWhite:0.0 alpha:0.6f];
         label.textShadowOffset = CGSizeMake(0.0f, 1.0f);
-        if (muted) {
-            label.text = @"声音 静音";
-        } else if (volume >= 0.0f) {
+        if (volume >= 0.0f) {
             label.text = [NSString stringWithFormat:@"声音 %d%%", (int)lroundf(volume * 100.0f)];
         } else {
             label.text = @"声音 --";
@@ -265,7 +267,7 @@ static void LiquidGlasRemoveTaggedOverlays(UIView *panel) {
 
 - (void)liquidGlass_didHideControlCenter:(NSNotification *)notification {
     UIView *panel = [notification object];
-    if (![panel isKindOfClass:UIView class]) return;
+    if (![panel isKindOfClass:[UIView class]]) return;
     LiquidGlasRemoveTaggedOverlays(panel);
     panel.layer.cornerRadius = 0.0f;
     panel.layer.borderWidth = 0.0f;
