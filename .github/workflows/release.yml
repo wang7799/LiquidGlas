@@ -16,7 +16,7 @@ jobs:
 
       - name: Install Theos
         run: |
-          git clone https://github.com/theos/theos.git $HOME/theos
+          git clone --recurse-submodules https://github.com/theos/theos.git $HOME/theos
           find $HOME/theos -maxdepth 2 -name '*.mk' | head -5
 
       - name: Build .deb
