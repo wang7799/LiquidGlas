@@ -1,5 +1,8 @@
 name: Build & Release
 
+permissions:
+  contents: write
+
 on:
   push:
     tags: ['v*']
@@ -39,3 +42,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "LiquidGlas ${tag}" \
             --notes "$notes"
+
